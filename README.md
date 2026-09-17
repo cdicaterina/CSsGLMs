@@ -4,6 +4,8 @@ Code, data, results, and Supplementary Material for:
 
 **Efficient computation of mixture confidence sequences in generalized linear models**
 
+by C. Di Caterina et al. (2026)
+
 ## Contents
 
 - `Data/` — NASS Crashworthiness Data System files used in the application.
