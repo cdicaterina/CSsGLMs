@@ -1,6 +1,6 @@
 # CSsGLMs
 
-Code, data, results, and supplementary material for:
+Code, data, results, and Supplementary Material for:
 
 **Efficient computation of mixture confidence sequences in generalized linear models**
 
@@ -15,4 +15,4 @@ Code, data, results, and supplementary material for:
 
 The original `CSsGLMs_code+results.zip` archive and several multi-gigabyte `.rda` simulation-result files are not included in this GitHub repository because GitHub does not support files of that size. They can be reproduced by running `simulations1.R` and `simulations2.R` in `R code/`. The large files are also available from the authors upon request.
 
-The smaller result objects needed for the supplementary analyses are included in `Results/`.
+The smaller .rda images needed for the Supplementary Material are included in `Results/`.
