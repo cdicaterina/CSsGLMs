@@ -9,8 +9,8 @@ by Di Caterina et al. (2026)
 ## Contents
 
 - `Data/` — NASS Crashworthiness Data System files used in the application.
-- `R code/` — R scripts, R Markdown source files, and the bibliography file.
-- `Results/` — figures and smaller result objects used by the supplementary analyses.
+- `R code/` — R scripts, R Markdown source file.
+- `Results/` — smaller result objects used by the R Markdown source file.
 - `Supplementary Material.pdf` — supplementary material accompanying the manuscript.
 
 ## Large simulation files
