@@ -1,0 +1,748 @@
+---
+title: |
+  | Efficient computation of mixture confidence sequences
+  | in generalized linear models
+  
+subtitle: '\textbf{Supplementary Material}'
+  
+author: "Claudia Di Caterina, Luigi Pace, Alessandra Salvan and Nicola Sartori"
+output:
+  pdf_document:
+    number_sections: true
+
+colorlinks: true
+urlcolor: blue
+citation_package: natbib
+bibliography: CSglm_ref.bib
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE,
+                      tidy = TRUE,
+  tidy.opts = list(width.cutoff = 60),
+  size = "small",
+  fig.width = 6.5,
+  fig.height = 4
+)
+# knitr::opts_knit\$set(root.dir = "/Users/claudia/Desktop/uniVr/SAVI/Supplementary/CSsGLMs_code+results")
+```
+
+# Introduction
+
+The current report reproduces the Figures in Sections 3 and 4 of the main text and presents some additional results. The outputs have been produced using R version 4.6.1 [@R]. The code chunk below loads the necessary R packages.
+
+```{r libraries, message=FALSE}
+library("rmarkdown")
+library("formatR")
+library("dplyr")
+library("ggplot2")
+library("ggh4x")
+library("MASS")
+library("mvtnorm")
+library("detectseparation")
+library("haven")
+```
+
+We also provide code to reproduce all simulation results in the paper.
+The R scripts to carry out the simulation experiments, and the results from those, are provided in the `CSsGLMs_code+results.zip` archive. 
+`res_dir` is the directory where the contents of
+the archive are, and needs to be set appropriately.
+
+```{r directory, echo=FALSE}
+res_dir <- "/Users/claudia/Desktop/uniVr/SAVI/Supplementary/CSsGLMs_code+results"
+```
+
+# Numerical results
+This section provides the R code that reproduces the outputs of Section 3 in the paper.
+
+## Illustration
+The code chunk below uses the image `CSs_simu2.rda` to reproduce the numerical illustration in Figure 1 of the main text. `CSs_simu2.rda` results by running the script `simu2-CSs.R`, available in the supplementary code archive.
+Another script available therein, `CSs_functions_exp2.R`, is also used to produce the output. Simulation results stored in the image `resLogit_exp2p20nb20.rda` are produced via the code in the script `simulations2.R`.
+
+```{r fig1, fig.align = 'center', out.width='\\textwidth', message=FALSE}
+
+load(file.path(res_dir, "CSs_simu2.rda"))
+ind <- 2
+p.vals <- 20
+eps <- 0.1
+
+beta <- seq(-1, 1.2, length = 5)
+beta0 <- rep(beta, p.vals/length(beta))
+
+## Figure 1
+gg_df <- gg_df1
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+
+# subset of points
+points <- seq(1, 20000, by = 5)
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ] 
+gg_df_subset <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset, gg_df[gg_df$nb != 20, ])
+
+# set the range on y axis
+interval.y <- gg_df_new[
+  order(gg_df_new$up.b - gg_df_new$low.b, decreasing = TRUE),]
+interval.y <- interval.y[-(1:50), c(1,2)]
+
+g1 <- ggplot(gg_df_new, aes(x = batch, y = low.b, group = cs)) +
+  geom_hline(aes(yintercept = beta0[ind]), col = "grey") +
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  geom_line(aes(x = batch, y = up.b, group = cs, linetype = cs, color = cs), alpha = 0.7) +
+  ggtitle(bquote(beta[k] == .(beta0[ind]))) +
+  labs(y = "Estimation region", x = "Batch") + 
+  scale_y_continuous(limits = range(interval.y), expand = c(0.0, 0.001)) +
+  theme_bw() +
+  theme(text = element_text(size = 14)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank()) +
+  theme(panel.spacing = unit(1, "lines")) +
+  theme(legend.position = "right",
+        legend.box.margin = margin(0, 0, 0, -10),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+                      labels = c("WALD", "MCS", "EMCS", "AMCS")) + scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"), labels = c("WALD", "MCS", "EMCS", "AMCS"))
+
+print(g1)
+```
+
+## First simulation experiment
+The two code chunks below use the image `CSs_simu1.rda` to reproduce Figures 2 and 3, respectively, of the main text. `CSs_simu1.rda` results by running the script `simu1-CSs.R`, available in the supplementary code archive.
+Another script available therein, `CSs_functions_exp1.R`, is also used to produce the output. Simulation results stored in the images `resLogit_exp1_nb2.rda`, `resLogit_exp1_nb20.rda` and `resLogit_exp1_nb100.rda` are produced via the code in the script `simulations1.R`.
+
+```{r fig2, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu1.rda"))
+
+## Figure 2
+gg_df <- gg_df2
+gg_df <- gg_df %>%
+    mutate(nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 2",
+    "italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+points <- seq(1, 1e+05, by = 20)
+gg_df_nb2 <- gg_df[gg_df$nb == 2, ]
+gg_df_subset2 <- gg_df_nb2[points, ]
+
+points <- seq(1, 20000, by = 10)
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ]
+gg_df_subset20 <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset2, gg_df_subset20, gg_df[gg_df$nb ==
+    100, ])
+
+g2 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+    geom_hline(aes(yintercept = eps), col = "grey") + geom_line(aes(linetype = cs,
+    color = cs), alpha = 0.7) + labs(y = "Cumulative miscoverage probability",
+    x = "Batch") + scale_y_continuous(limits = c(0, 0.6), expand = c(0,
+    0.001), breaks = c(0, 0.2, 0.4, 0.6)) + theme_bw() + theme(text = element_text(size = 14)) +
+    theme(panel.grid.minor.y = element_blank(), panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), strip.background = element_blank()) +
+    facet_wrap(~nb_chr, labeller = label_parsed, scales = "free_x",
+        dir = "h", ncol = 1) + theme(panel.spacing = unit(1,
+    "lines")) + theme(legend.position = "right", panel.grid.major.y = element_blank(),
+    panel.grid.minor.y = element_blank(), panel.grid.minor.x = element_blank(),
+    strip.background = element_blank()) + scale_colour_manual(name = "",
+    values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+    labels = c("WALD", "MCS", "EMCS", "AMCS")) + scale_linetype_manual(name = "",
+    values = c("dotdash", "dashed", "solid", "longdash"), labels = c("WALD",
+        "MCS", "EMCS", "AMCS"))
+
+print(g2)
+```
+
+```{r fig3, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu1.rda"))
+
+## Figure 3
+gg_df <- gg_df3
+
+gg_df <- gg_df %>%
+    mutate(nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 2",
+    "italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+points <- seq(1, 1e+05, by = 20)
+gg_df_nb2 <- gg_df[gg_df$nb == 2, ]
+gg_df_subset2 <- gg_df_nb2[points, ]
+
+points <- seq(1, 20000, by = 10)
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ]
+gg_df_subset20 <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset2, gg_df_subset20, gg_df[gg_df$nb ==
+    100, ])
+
+g3 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+    geom_hline(aes(yintercept = 1), col = "grey") + geom_line(aes(linetype = cs,
+    color = cs), alpha = 0.7) + labs(y = "Cumulative miscoverage probability",
+    x = "Batch") + scale_y_continuous(limits = c(0, 1), expand = c(0,
+    0.1), breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1)) + theme_bw() +
+    theme(text = element_text(size = 14)) + theme(panel.grid.minor.y = element_blank(),
+    panel.grid.major.y = element_blank(), panel.grid.minor.x = element_blank(),
+    strip.background = element_blank()) + facet_wrap(~nb_chr,
+    labeller = label_parsed, scales = "free_x", dir = "h", ncol = 1) +
+    theme(panel.spacing = unit(1, "lines")) + theme(legend.position = "right",
+    panel.grid.major.y = element_blank(), panel.grid.minor.y = element_blank(),
+    panel.grid.minor.x = element_blank(), strip.background = element_blank()) +
+    scale_colour_manual(name = "", values = c("black", "aquamarine3",
+        "orange", "cornflowerblue"), labels = c("WALD", "MCS",
+        "EMCS", "AMCS")) + scale_linetype_manual(name = "", values = c("dotdash",
+    "dashed", "solid", "longdash"), labels = c("WALD", "MCS",
+    "EMCS", "AMCS"))
+
+print(g3)
+```
+
+## Second simulation experiment
+The five code chunks below use the image `CSs_simu1.rda` to reproduce Figures 4--8, respectively, of the main text. `CSs_simu2.rda` results by running the script `simu2-CSs.R`, available in the supplementary code archive.
+Another script available therein, `CSs_functions_exp2.R`, is also used to produce the output. Simulation results stored in the images `resLogit_exp2p5nb20.rda`, `resLogit_exp2p5nb100.rda`, `resLogit_exp2p10nb20.rda` `resLogit_exp2p10nb100.rda`,`resLogit_exp2p20nb20.rda` and \newline `resLogit_exp2p20nb100.rda` are produced via the code in the script `simulations2.R`.
+
+```{r fig 4, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu2.rda"))
+
+## Figure 4
+gg_df <- gg_df4
+
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ] 
+points <- seq(1, 60000, by = 5)
+gg_df_subset <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset, gg_df[gg_df$nb != 20, ])
+
+g4 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+  geom_hline(aes(yintercept = eps), col = "grey") +
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  labs(y = "Cumulative miscoverage probability", x = "Batch") + 
+  scale_y_continuous(limits = c(0, 0.6), expand = c(0.0, 0.001)) +
+  theme_bw() +
+  theme(text = element_text(size = 14)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank()) +
+  facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") +
+  theme(panel.spacing = unit(1, "lines")) +
+  theme(legend.position = "right",
+        legend.box.margin = margin(0, 0, 0, -15),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+                      labels = c("WALD", "MCS", "EMCS", "AMCS")) +
+  scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"),
+                        labels = c("WALD", "MCS", "EMCS", "AMCS"))
+  
+print(g4)
+```
+
+```{r fig 5, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu2.rda"))
+
+## Figure 5
+gg_df <- gg_df5
+
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ] 
+points <- seq(1, 60000, by = 5)
+gg_df_subset <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset, gg_df[gg_df$nb != 20, ])
+
+g5 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+  geom_hline(aes(yintercept = 1), col = "grey") +
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  labs(y = "Cumulative miscoverage probability", x = "Batch") + 
+  scale_y_continuous(limits = c(0, 1), expand = c(0.0, 0.1)) +
+  theme_bw() +
+  theme(text = element_text(size = 14)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank()) +
+  facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") +
+  theme(panel.spacing = unit(1, "lines")) +
+  theme(legend.position = "right",
+        legend.box.margin = margin(0, 0, 0, -15),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+                      labels = c("WALD", "MCS", "EMCS", "AMCS")) +
+  scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"),
+                        labels = c("WALD", "MCS", "EMCS", "AMCS"))
+  
+print(g5)
+```
+
+```{r fig 6, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu2.rda"))
+
+## Figure 6
+gg_df <- gg_df6
+
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ] 
+points <- seq(1, 60000, by = 5)
+gg_df_subset <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset, gg_df[gg_df$nb != 20, ])
+
+g6 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+  geom_hline(aes(yintercept = eps), col = "grey") +
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  labs(y = "Cumulative miscoverage probability", x = "Batch") + 
+  scale_y_continuous(limits = c(0, 0.6), expand = c(0.0, 0.001)) +
+  theme_bw() +
+  theme(text = element_text(size = 14)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank()) +
+  facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") +
+  theme(panel.spacing = unit(1, "lines")) +
+  theme(legend.position = "right",
+        legend.box.margin = margin(0, 0, 0, -15),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+                      labels = c("WALD", "MCS", "EMCS", "AMCS")) +
+  scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"),
+                        labels = c("WALD", "MCS", "EMCS", "AMCS"))
+  
+print(g6)
+```
+
+```{r fig 7, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu2.rda"))
+
+## Figure 7
+gg_df <- gg_df7
+
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ] 
+points <- seq(1, 60000, by = 5)
+gg_df_subset <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset, gg_df[gg_df$nb != 20, ])
+
+g7 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+  geom_hline(aes(yintercept = 1), col = "grey") +
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  labs(y = "Cumulative miscoverage probability", x = "Batch") + 
+  scale_y_continuous(limits = c(0, 1), expand = c(0.0, 0.1)) +
+  theme_bw() +
+  theme(text = element_text(size = 14)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank()) +
+  facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") +
+  theme(panel.spacing = unit(1, "lines")) +
+  theme(legend.position = "right",
+        legend.box.margin = margin(0, 0, 0, -15),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+                      labels = c("WALD", "MCS", "EMCS", "AMCS")) +
+  scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"),
+                        labels = c("WALD", "MCS", "EMCS", "AMCS"))
+  
+print(g7)
+```
+
+```{r fig 8, fig.align='center', message=FALSE, out.width='\\textwidth'}
+
+load(file.path(res_dir, "CSs_simu2.rda"))
+
+## Figure 8
+gg_df <- gg_df8
+
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+
+# subset of points
+gg_df_nb20 <- gg_df[gg_df$nb == 20, ] 
+points <- seq(1, 60000, by = 5)
+gg_df_subset <- gg_df_nb20[points, ]
+gg_df_new <- rbind(gg_df_subset, gg_df[gg_df$nb != 20, ])
+
+g8 <- ggplot(gg_df_new, aes(x = batch, y = miscov, group = cs)) +
+  geom_hline(aes(yintercept = 1), col = "grey") +
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  labs(y = "Cumulative miscoverage probability", x = "Batch") + 
+  scale_y_continuous(limits = c(0, 1), expand = c(0.0, 0.1)) +
+  theme_bw() +
+  theme(text = element_text(size = 14)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank()) +
+  facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") +
+  theme(panel.spacing = unit(1, "lines")) +
+  theme(legend.position = "right",
+        legend.box.margin = margin(0, 0, 0, -15),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"),
+                      labels = c("WALD", "MCS", "EMCS", "AMCS")) +
+  scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"),
+                        labels = c("WALD", "MCS", "EMCS", "AMCS"))
+  
+print(g8)
+```
+
+# Application
+This section provides the R code that reproduces Figure 9 in Section 4 of the paper. The functions to be used in order to run the following analysis can be found in the script `NASSapplication.R` in the archive. Such script loads the SAS data files contained in the `NASS` folder, which are publicly available [here](https://www.nhtsa.gov/national-automotive-sampling-system/crashworthiness-data-system).
+
+```{r fig9, fig.align='center', message=FALSE, out.width='\\textwidth', out.height='4in'}
+setwd(res_dir)
+source("NASSapplication.R")
+
+## Figure 9
+var.names <- c("Old", "Young", "Sex", "Seat Belt", "Light Condition", "Speed Limit", 
+               "Drinking", "Traffic Control Function" )
+
+eps <- alpha <- 0.05
+nstar_opt <- 5000
+
+RobCS <- RobCSopt <- RamCS <- WaldCI <- c()
+outW <- outE <- outR <- outA <- c()
+gg_df <- data.frame()
+
+for(ind in c(3, 2, 4, 5, 6, 8, 7, 9)) {
+  RobCS <- Robbins17(res, index = ind, mu0 = 0, tau20 = 1, epsilon = eps)$cs
+  RobCSopt <- Robbins17opt(res, index = ind, epsilon = eps)$cs
+  WaldCI <- Wald(res, index = ind, alpha = alpha)$ci
+  RamCS <- Ramdas9opt(res, n_vec = nb.vec, nstar = nstar_opt, index = ind,
+                      epsilon = eps)$cs
+  
+  outW$lb <- WaldCI[, 1]
+  outE$lb <- RobCSopt[, 1]
+  outR$lb <- RobCS[, 1]
+  outA$lb <- RamCS[, 1]
+  
+  outW$ub <- WaldCI[, 2]
+  outE$ub <- RobCSopt[, 2]
+  outR$ub <- RobCS[, 2]
+  outA$ub <- RamCS[, 2]
+  
+  gg_df <- rbind(gg_df, data.frame(low.b = c(outW$lb, outE$lb, outR$lb, outA$lb), 
+                                   up.b = c(outW$ub, outE$ub, outR$ub, outA$ub),
+                          cs = c(rep("W", length(outW$lb)), rep("E", length(outE$lb)),
+                                          rep("R", length(outR$lb)), rep("A", length(outA$lb))), 
+                          p = rep(p, length = length(outW$lb)*4), nb = rep(nb.vec[-1], times = 4), batch = rep(1:length(outW$lb), times = 4),
+                                   ind = rep(ind, length = length(outW$lb)*4), var = rep(var.names[ind - 1], length = length(outW$lb)*4)))
+}
+  
+gg_df <- gg_df %>%
+  mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", nb))
+
+gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", "italic(p) == 10", 
+  "italic(p) == 20"))
+gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", 
+    "italic(n[b]) == 100"))
+gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A"))
+gg_df$var <- factor(gg_df$var, levels = c("Young", "Old", "Sex", "Seat Belt", 
+        "Light Condition", "Drinking", "Speed Limit",
+        "Traffic Control Function" ))
+
+gg_df_new <- gg_df
+
+g9 <- ggplot(gg_df_new, aes(x = batch, y = low.b, group = cs)) +
+  geom_hline(aes(yintercept = 0), col = "lightgrey") + 
+  geom_line(aes(linetype = cs, color = cs), alpha = 0.7) +
+  geom_line(aes(x = batch, y = up.b, group = cs, linetype = cs, color = cs), alpha = 0.7) +
+  labs(x = NULL, y = NULL) + 
+  scale_x_continuous(
+    breaks = c(1, 11, 23, 35, 47, 59, 71, 83),
+    labels = c("", "2009", "", "2011", "", "2013", "", "2015"),
+    expand = expansion(mult = c(0.01, 0.035))) +
+  facet_wrap(~ var, labeller = "label_value", scales = "free_y",
+             strip.position = "left", ncol = 2) +
+  facetted_pos_scales(y = list(
+      var == "Old" ~ scale_y_continuous(limits = c(-2, 3)),
+      var == "Young" ~ scale_y_continuous(limits = c(-2.2, 1.4)),
+      var == "Sex" ~ scale_y_continuous(limits = c(-1.3, 1.3)),
+      var == "Seat Belt" ~ scale_y_continuous(limits = c(-3.2, .4)),
+      var == "Light Condition" ~ scale_y_continuous(limits = c(-1.4, 1.4)),
+      var == "Speed Limit" ~ scale_y_continuous(limits = c(-.02, .04)),
+      var == "Drinking" ~ scale_y_continuous(limits = c(-1.4, 2.2)),
+      var == "Traffic Control Function" ~ scale_y_continuous(limits = c(-1.9, 1.3))
+    )) +
+  theme_bw() +
+  theme(text = element_text(size = 10.5)) + 
+  theme(panel.grid.minor.y = element_blank(), 
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.x = element_blank(), 
+        strip.background = element_blank(),
+        strip.text.y.left = element_text(size = 8)) +
+   theme(axis.text.y = element_text(margin = margin(r = 1)), strip.placement = "outside", 
+        strip.text.y.left = element_text(margin = margin(r = 1))) + 
+theme(panel.spacing = unit(.5, "lines"),
+        panel.border = element_blank(),
+        axis.line.x = element_line(colour = "black", linewidth = 0.2),
+        axis.ticks.y = element_blank(),
+        axis.text.y = element_blank(),
+        axis.line.y = element_blank()) +
+  theme(legend.position = "top",
+        legend.box.margin = margin(0, 0, -20, 0),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        strip.background = element_blank()) +
+  scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", 
+                                            "cornflowerblue"), labels = c("WALD", "MCS", "EMCS", "AMCS")) +
+  scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"),
+                        labels = c("WALD", "MCS", "EMCS", "AMCS"))
+
+print(g9)
+```
+
+<!-- # Additional results -->
+<!-- Here we show the output of additional simulation studies which aim to make more comparable the null miscoverage rates of the estimation regions across different batch sizes. -->
+<!-- When $n_b=20$, in particular, we assess whether $\beta_k$ is contained in the regions once for every five new batches. This yields 1000 total miscoverage checks over the sequence, i.e. the same number obtained when $n_b=100$ and checks are performed after each new batch. \newline -->
+<!-- Both code chunks below use the image `CSs_additional.rda`, which results by running the script `additional-CSs.R`, available in the supplementary code archive. Another script available therein, `CSs_functions_exp2.R`, is also used to produce the output. Simulation results stored in the images `resLogit_exp2p5nb20.rda`, `resLogit_exp2p5nb100.rda`, `resLogit_exp2p10nb20.rda`, \newline `resLogit_exp2p10nb100.rda`, `resLogit_exp2p20nb20.rda` and `resLogit_exp2p20nb100.rda` are produced via the code in the script `simulations2.R`.  -->
+
+<!-- ## Figure 1S -->
+<!-- This output refers to the empirical null miscoverage probabilities for the coefficient $\beta_k=-0.45$ of a binary covariate in the logit regression model. With respect to Figure 4, the frequency of miscoverage checks when $n_b=20$ is decreased as explained above.  -->
+<!-- ```{r fig 1s, fig.align='center', message=FALSE, out.width='\\textwidth'} -->
+
+<!-- load(file.path(res_dir, "CSs_additional.rda")) -->
+
+<!-- ## Figure 1S -->
+<!-- eps <- 0.1 -->
+<!-- gg_df <- gg_df_1S -->
+
+<!-- gg_df <- gg_df %>% -->
+<!--     mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", -->
+<!--         nb)) -->
+
+<!-- gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", -->
+<!--     "italic(p) == 10", "italic(p) == 20")) -->
+<!-- gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", -->
+<!--     "italic(n[b]) == 100")) -->
+<!-- gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A")) -->
+
+<!-- g10 <- ggplot(gg_df, aes(x = batch, y = miscov, group = cs)) + -->
+<!--     geom_hline(aes(yintercept = eps), col = "grey") + geom_line(aes(linetype = cs, -->
+<!--     color = cs), alpha = 0.7) + labs(y = "Cumulative miscoverage probability", -->
+<!--     x = "Batch") + scale_y_continuous(limits = c(0, 0.6), expand = c(0, -->
+<!--     0.001)) + theme_bw() + theme(text = element_text(size = 14)) + -->
+<!--     theme(panel.grid.minor.y = element_blank(), panel.grid.major.y = element_blank(), -->
+<!--         panel.grid.minor.x = element_blank(), strip.background = element_blank()) + -->
+<!--     facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") + -->
+<!--     theme(panel.spacing = unit(1, "lines")) + theme(legend.position = "right", -->
+<!--     legend.box.margin = margin(0, 0, 0, -15), panel.grid.major.y = element_blank(), -->
+<!--     panel.grid.minor.y = element_blank(), panel.grid.minor.x = element_blank(), -->
+<!--     strip.background = element_blank()) + scale_colour_manual(name = "", -->
+<!--     values = c("black", "aquamarine3", "orange", "cornflowerblue"), -->
+<!--     labels = c("WALD", "MCS", "EMCS", "AMCS")) + scale_linetype_manual(name = "", -->
+<!--     values = c("dotdash", "dashed", "solid", "longdash"), labels = c("WALD", -->
+<!--         "MCS", "EMCS", "AMCS")) -->
+
+<!-- print(g10) -->
+<!-- ``` -->
+
+<!-- ## Figure 2S -->
+<!-- This output refers to the empirical null miscoverage probabilities for the coefficient $\beta_k=1.2$ of a continuous covariate in the logit regression model. With respect to Figure 6, the frequency of miscoverage checks when $n_b=20$ is decreased as explained above.  -->
+
+<!-- ```{r fig 2s, fig.align='center', message=FALSE, out.width='\\textwidth'} -->
+
+<!-- load(file.path(res_dir, "CSs_additional.rda")) -->
+
+<!-- ## Figure 2S -->
+<!-- eps <- 0.1 -->
+
+<!-- gg_df <- gg_df_2S -->
+
+<!-- gg_df <- gg_df %>% -->
+<!--     mutate(p_chr = paste("italic(p) ==", p), nb_chr = paste("italic(n[b]) ==", -->
+<!--         nb)) -->
+
+<!-- gg_df$p_chr <- factor(gg_df$p_chr, levels = c("italic(p) == 5", -->
+<!--     "italic(p) == 10", "italic(p) == 20")) -->
+<!-- gg_df$nb_chr <- factor(gg_df$nb_chr, levels = c("italic(n[b]) == 20", -->
+<!--     "italic(n[b]) == 100")) -->
+<!-- gg_df$cs <- factor(gg_df$cs, levels = c("W", "R", "E", "A")) -->
+
+<!-- g11 <- ggplot(gg_df, aes(x = batch, y = miscov, group = cs)) + -->
+<!--   geom_hline(aes(yintercept = eps), col = "grey") + -->
+<!--   geom_line(aes(linetype = cs, color = cs), alpha = 0.7) + -->
+<!--   labs(y = "Cumulative miscoverage probability", x = "Batch") +  -->
+<!--   scale_y_continuous(limits = c(0, 0.6), expand = c(0.0, 0.001)) + -->
+<!--   theme_bw() + -->
+<!--   theme(text = element_text(size = 14)) +  -->
+<!--   theme(panel.grid.minor.y = element_blank(),  -->
+<!--         panel.grid.major.y = element_blank(), -->
+<!--         panel.grid.minor.x = element_blank(),  -->
+<!--         strip.background = element_blank()) + -->
+<!--   facet_grid(p_chr ~ nb_chr, labeller = label_parsed, scales = "free_x") + -->
+<!--   theme(panel.spacing = unit(1, "lines")) + -->
+<!--   theme(legend.position = "right", -->
+<!--         legend.box.margin = margin(0, 0, 0, -15), -->
+<!--         panel.grid.major.y = element_blank(), -->
+<!--         panel.grid.minor.y = element_blank(), -->
+<!--         panel.grid.minor.x = element_blank(), -->
+<!--         strip.background = element_blank()) + -->
+<!--   scale_colour_manual(name = "", values = c("black", "aquamarine3", "orange", "cornflowerblue"), -->
+<!--                       labels = c("WALD", "MCS", "EMCS", "AMCS")) + -->
+<!--   scale_linetype_manual(name = "", values = c("dotdash", "dashed", "solid", "longdash"), -->
+<!--                         labels = c("WALD", "MCS", "EMCS", "AMCS")) -->
+
+<!-- print(g11) -->
+<!-- ``` -->
+
+# Comparison of execution time and memory usage
+The code chunk below uses the image `comparison.rda` to output
+<!--  reproduce the numerical illustration in Figure 1 of the main text. -->
+<!-- This section uses results saved in the  -->
+the execution times with total and peak RAM usages of the proposed strategy compared to those of the repeated full-data GLM fitting, referred to in Section 3 of the manuscript. Results were produced by running the script `compare_full-dataGLM.R`, also available in the supplementary code archive.
+
+```{r}
+load(file.path(res_dir, "comparison.rda"))
+
+p.vals <- c(5, 10, 20)
+nb.vals <- c(20, 100)
+
+## Choose average or median of performance indexes
+indexes <- c("mean", "median")
+
+config <- expand.grid(nb = nb.vals, p = p.vals)
+tags <- sprintf("p=%s, nb=%s", config$p, config$nb)
+
+## Average measures
+measure <- "mean"
+r <- which(indexes == measure)
+
+ave_fullGLM <- matrix(NA, nrow = 6, ncol = 3)
+for(i in 1:6) {
+  ave_fullGLM[i, ] <- output[[i]]$perf_full[r, ]
+}
+
+colnames(ave_fullGLM) <- colnames(output[[1]]$perf_full)
+rownames(ave_fullGLM) <- tags
+
+ave_fullGLM
+
+ave_renew <- matrix(NA, nrow = 6, ncol = 3)
+for(i in 1:6) {
+  ave_renew[i, ] <- output[[i]]$perf_renew[r, ]
+}
+
+colnames(ave_renew) <- colnames(output[[1]]$perf_renew)
+rownames(ave_renew) <- tags
+
+ave_renew
+
+# Comparison in terms of ratios of average measures
+ave_ratios <- matrix(NA, nrow = 6, ncol = 3)
+for(i in 1:6) {
+  ave_ratios[i, ] <- output[[i]]$perf_full[r, ]/output[[i]]$perf_renew[r, ]
+}
+ave_ratios
+
+ave_time_ratios <- ave_ratios[, 1]
+ave_time_ratios
+
+ave_ram_ratios <- ave_ratios[, 3]
+ave_ram_ratios
+
+## Median measures
+measure <- "median" 
+r <- which(indexes == measure)
+
+med_fullGLM <- matrix(NA, nrow = 6, ncol = 3)
+for(i in 1:6) {
+  med_fullGLM[i, ] <- output[[i]]$perf_full[r, ]
+}
+
+colnames(med_fullGLM) <- colnames(output[[1]]$perf_full)
+rownames(med_fullGLM) <- tags
+
+med_fullGLM
+
+med_renew <- matrix(NA, nrow = 6, ncol = 3)
+for(i in 1:6) {
+  med_renew[i, ] <- output[[i]]$perf_renew[r, ]
+}
+
+colnames(med_renew) <- colnames(output[[1]]$perf_renew)
+rownames(med_renew) <- tags
+
+med_renew
+
+# Comparison in terms of ratios of median measures
+med_ratios <- matrix(NA, nrow = 6, ncol = 3)
+for(i in 1:6) {
+  med_ratios[i, ] <- output[[i]]$perf_full[r, ]/output[[i]]$perf_renew[r, ]
+}
+med_ratios
+
+med_time_ratios <- med_ratios[, 1]
+med_time_ratios
+
+med_ram_ratios <- med_ratios[, 3]
+med_ram_ratios
+
+```
+
+
+# References
